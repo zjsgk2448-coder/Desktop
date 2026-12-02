@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WORKFLOW PRO | 사내 공정·일정·현장사진 통합 대시보드</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Pretendard & Inter -->
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            900: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .drag-active {
+            border-color: #2563eb !important;
+            background-color: #eff6ff !important;
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- 상단 네비게이션 바 (고대비 다크 헤더) -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 p-2 rounded-lg">
+                    <i data-lucide="layers" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
+                        WORKFLOW PRO
+                        <span class="text-xs font-medium bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-full">사내 통합 공정관리</span>
+                    </h1>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <span id="current-date" class="hidden sm:inline-block text-sm text-slate-300 font-medium"></span>
+                <button onclick="resetDemoData()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 transition flex items-center gap-1.5" title="초기 샘플 데이터로 복원">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>데이터 초기화</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨테이너 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. 대시보드 요약 카드 섹션 -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- 전체 공정률 -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-slate-500">전체 평균 공정률</span>
+                    <div class="p-2 bg-blue-50 text-blue-600 rounded-lg">
+                        <i data-lucide="pie-chart" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <div class="flex items-baseline gap-2">
+                        <span id="stat-avg-progress" class="text-3xl font-extrabold text-slate-900">0%</span>
+                        <span class="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">실시간 집계</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2.5 rounded-full mt-3 overflow-hidden">
+                        <div id="stat-avg-bar" class="bg-blue-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 진행 중인 업무 -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-slate-500">진행 / 검수 중 업무</span>
+                    <div class="p-2 bg-amber-50 text-amber-600 rounded-lg">
+                        <i data-lucide="activity" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-baseline justify-between">
+                    <div>
+                        <span id="stat-active-tasks" class="text-3xl font-extrabold text-slate-900">0</span>
+                        <span class="text-sm font-medium text-slate-500 ml-1">건</span>
+                    </div>
+                    <span id="stat-total-tasks" class="text-xs text-slate-400 font-medium">전체 0건 중</span>
+                </div>
+            </div>
+
+            <!-- 지연된 일정 -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-slate-500">마감 임박 / 지연 일정</span>
+                    <div class="p-2 bg-rose-50 text-rose-600 rounded-lg">
+                        <i data-lucide="alert-circle" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-baseline justify-between">
+                    <div>
+                        <span id="stat-delayed-tasks" class="text-3xl font-extrabold text-rose-600">0</span>
+                        <span class="text-sm font-medium text-slate-500 ml-1">건</span>
+                    </div>
+                    <span class="text-xs text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full font-semibold">우선 확인 필요</span>
+                </div>
+            </div>
+
+            <!-- 등록된 현장 사진 -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-slate-500">공유된 현장/업무 사진</span>
+                    <div class="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+                        <i data-lucide="image" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-baseline justify-between">
+                    <div>
+                        <span id="stat-total-photos" class="text-3xl font-extrabold text-slate-900">0</span>
+                        <span class="text-sm font-medium text-slate-500 ml-1">장</span>
+                    </div>
+                    <span class="text-xs text-slate-500 font-medium">즉시 다운로드 가능</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 메인 2단 그리드 (좌측: 공정관리 & 현장사진 / 우측: 업무 공유 피드) -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- 좌측 2/3 영역 -->
+            <div class="lg:col-span-2 space-y-6">
+                
+                <!-- 2. 공정 및 일정 관리 보드 -->
+                <section class="bg-white rounded-xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                <i data-lucide="clipboard-check" class="w-5 h-5 text-blue-600"></i>
+                                공정 및 일정 관리 보드
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-0.5">상태 배지를 클릭하여 공정 단계를 빠르게 변경할 수 있습니다.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <select id="filter-status" onchange="renderTasks()" class="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="ALL">전체 상태 보기</option>
+                                <option value="대기">대기</option>
+                                <option value="진행중">진행중</option>
+                                <option value="검수">검수</option>
+                                <option value="완료">완료</option>
+                            </select>
+                            <button onclick="openTaskModal()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-1.5 shrink-0">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>새 공정 추가</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 공정 테이블 (모바일 가로 스크롤 대응) -->
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50/80 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                    <th class="py-3.5 px-4">공정 / 업무명</th>
+                                    <th class="py-3.5 px-3">담당자</th>
+                                    <th class="py-3.5 px-3">마감일</th>
+                                    <th class="py-3.5 px-3">상태</th>
+                                    <th class="py-3.5 px-4 w-40">진행률</th>
+                                    <th class="py-3.5 px-3 text-center">관리</th>
+                                </tr>
+                            </thead>
+                            <tbody id="task-list-body" class="divide-y divide-slate-100 text-sm">
+                                <!-- JS로 렌더링 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- 3. 현장 및 업무 사진 갤러리 -->
+                <section class="bg-white rounded-xl shadow-sm border border-slate-200/80 p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                <i data-lucide="camera" class="w-5 h-5 text-emerald-600"></i>
+                                현장 / 업무 사진 아카이브
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-0.5">현장 사진을 드래그하여 업로드하고 팀원들과 원본 파일을 다운로드·공유하세요.</p>
+                        </div>
+                        <label for="photo-upload-input" class="cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition flex items-center justify-center gap-1.5 shrink-0">
+                            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                            <span>사진 업로드</span>
+                        </label>
+                        <input type="file" id="photo-upload-input" accept="image/*" multiple class="hidden" onchange="handleFileSelect(event)">
+                    </div>
+
+                    <!-- 드래그 앤 드롭 영역 & 태그 입력 -->
+                    <div id="drop-zone" class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center transition-colors bg-slate-50/50 hover:bg-slate-50">
+                        <div class="max-w-md mx-auto space-y-3">
+                            <div class="w-12 h-12 bg-white rounded-full shadow-sm border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
+                                <i data-lucide="image-plus" class="w-6 h-6 text-blue-500"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-semibold text-slate-700">여기로 사진 파일을 끌어다 놓으세요 (다중 선택 가능)</p>
+                                <p class="text-xs text-slate-400 mt-1">JPG, PNG, WEBP 지원 (브라우저 저장소 용량 최적화를 위해 자동 리사이징 저장)</p>
+                            </div>
+                            <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                                <input type="text" id="photo-memo-input" placeholder="업로드할 사진의 현장 메모 또는 공정 태그 입력 (예: 3층 배관설치 완료)" class="flex-1 text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 사진 그리드 목록 -->
+                    <div id="photo-gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 pt-2">
+                        <!-- JS로 렌더링 -->
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- 우측 1/3 영역: 4. 업무 공유 공지 및 코멘트 피드 -->
+            <div class="lg:col-span-1">
+                <section class="bg-white rounded-xl shadow-sm border border-slate-200/80 flex flex-col h-full max-h-[880px]">
+                    <div class="p-5 border-b border-slate-100">
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="message-square-share" class="w-5 h-5 text-indigo-600"></i>
+                            실시간 업무 공유 & 인계사항
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">팀원 간 긴급 공지 및 현장 특이사항을 기록합니다.</p>
+                    </div>
+
+                    <!-- 피드 입력 폼 -->
+                    <form onsubmit="addFeedPost(event)" class="p-4 bg-slate-50 border-b border-slate-200/80 space-y-2.5">
+                        <div class="flex gap-2">
+                            <input type="text" id="feed-author" required placeholder="작성자 (예: 김현장 대리)" class="w-1/2 text-xs font-medium border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <select id="feed-category" class="w-1/2 text-xs font-semibold border border-slate-300 rounded-lg px-2.5 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="업무공유">📌 업무공유</option>
+                                <option value="긴급공지">🚨 긴급공지</option>
+                                <option value="자재/현장">🏗️ 자재/현장</option>
+                            </select>
+                        </div>
+                        <textarea id="feed-content" required rows="2" placeholder="공유할 업무 내용이나 현장 특이사항을 입력하세요..." class="w-full text-sm border border-slate-300 rounded-lg p-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"></textarea>
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-lg shadow-sm transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>공유 피드에 등록하기</span>
+                        </button>
+                    </form>
+
+                    <!-- 피드 목록 -->
+                    <div id="feed-list" class="p-4 space-y-3 overflow-y-auto flex-1">
+                        <!-- JS로 렌더링 -->
+                    </div>
+                </section>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- [모달 1] 새 공정/업무 추가 및 수정 모달 -->
+    <div id="task-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">새 공정 일정 등록</h3>
+                <button onclick="closeTaskModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="task-form" onsubmit="saveTask(event)" class="space-y-4">
+                <input type="hidden" id="task-id">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">공정 / 업무명 *</label>
+                    <input type="text" id="task-title" required placeholder="예: A동 2층 전기 배선 및 단자함 결선" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">담당자 *</label>
+                        <input type="text" id="task-assignee" required placeholder="예: 이공정 과장" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">마감일 *</label>
+                        <input type="date" id="task-deadline" required class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">진행 상태</label>
+                        <select id="task-status" onchange="syncProgressWithStatus()" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="대기">대기</option>
+                            <option value="진행중" selected>진행중</option>
+                            <option value="검수">검수</option>
+                            <option value="완료">완료</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">공정률 (<span id="progress-val-label">50</span>%)</label>
+                        <input type="range" id="task-progress" min="0" max="100" step="5" value="50" oninput="document.getElementById('progress-val-label').textContent = this.value" class="w-full mt-2 accent-blue-600">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeTaskModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition">취소</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition">저장하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- [모달 2] 사진 크게 보기 및 다운로드 모달 -->
+    <div id="photo-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-xs z-50 hidden items-center justify-center p-4" onclick="closePhotoModal(event)">
+        <div class="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+            <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2 truncate pr-4">
+                    <i data-lucide="image" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+                    <h3 id="modal-photo-title" class="text-sm font-bold truncate">현장 사진 상세</h3>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="modal-photo-download-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>원본 다운로드</span>
+                    </button>
+                    <button onclick="closePhotoModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="bg-slate-950 flex items-center justify-center max-h-[70vh] overflow-hidden">
+                <img id="modal-photo-img" src="" alt="현장 사진 확대" class="max-h-[70vh] w-auto object-contain">
+            </div>
+            <div class="p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+                <p id="modal-photo-memo" class="text-sm font-semibold text-slate-800"></p>
+                <span id="modal-photo-date" class="shrink-0"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+    <script>
+        // ==========================================
+        // 1. 상태 관리 및 초기 샘플 데이터 (LocalStorage)
+        // ==========================================
+        const STORAGE_KEYS = {
+            TASKS: 'wf_pro_tasks_v1',
+            PHOTOS: 'wf_pro_photos_v1',
+            FEEDS: 'wf_pro_feeds_v1'
+        };
+
+        // 오늘 날짜 기준 YYYY-MM-DD 포맷 헬퍼
+        function getOffsetDate(daysOffset) {
+            const d = new Date();
+            d.setDate(d.getDate() + daysOffset);
+            return d.toISOString().split('T')[0];
+        }
+
+        // 초기 샘플 데이터
+        const DEFAULT_TASKS = [
+            { id: 1, title: '1공구 기초 골조 및 철근 배근 검측', assignee: '김철수 소장', deadline: getOffsetDate(-1), status: '완료', progress: 100 },
+            { id: 2, title: 'B동 3층 공조 덕트 및 소방 배관 설치', assignee: '이영희 과장', deadline: getOffsetDate(2), status: '진행중', progress: 65 },
+            { id: 3, title: '메인 서버실 네트워크 랙 및 광케이블 포설', assignee: '박민수 대리', deadline: getOffsetDate(0), status: '검수', progress: 90 },
+            { id: 4, title: '외벽 마감재 자재 반입 및 안전 비계 점검', assignee: '최지훈 주임', deadline: getOffsetDate(-2), status: '진행중', progress: 40 },
+            { id: 5, title: '지하 1층 방수 코팅 및 양생 작업', assignee: '정수진 사원', deadline: getOffsetDate(5), status: '대기', progress: 0 }
+        ];
+
+        // SVG 기반 고화질 샘플 현장 이미지 생성 (외부 링크 깨짐 방지)
+        function createSamplePhotoDataUrl(title, bgColor, accentColor) {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+                <rect width="800" height="500" fill="${bgColor}"/>
+                <rect x="40" y="40" width="720" height="420" rx="16" fill="none" stroke="${accentColor}" stroke-width="4" stroke-dasharray="12 8"/>
+                <circle cx="400" cy="200" r="48" fill="${accentColor}" opacity="0.2"/>
+                <path d="M375 215 L395 190 L410 205 L425 185 L440 215 Z" fill="${accentColor}"/>
+                <text x="400" y="295" font-family="sans-serif" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle">${title}</text>
+                <text x="400" y="335" font-family="sans-serif" font-size="16" fill="#cbd5e1" text-anchor="middle">WORKFLOW PRO 현장 기록 샘플 이미지</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+
+        const DEFAULT_PHOTOS = [
+            {
+                id: 101,
+                name: 'B동_3층_배관설치_현황.png',
+                memo: 'B동 3층 소방 배관 압력 테스트 전 시공 상태 확인',
+                date: getOffsetDate(0) + ' 14:20',
+                dataUrl: createSamplePhotoDataUrl('B동 3층 소방 배관 시공 현황', '#1e293b', '#3b82f6')
+            },
+            {
+                id: 102,
+                name: '서버실_메인랙_결선완료.png',
+                memo: '메인 서버실 1~4번 랙 광케이블 라벨링 및 결선 완료',
+                date: getOffsetDate(-1) + ' 17:45',
+                dataUrl: createSamplePhotoDataUrl('서버실 네트워크 랙 결선 완료', '#0f172a', '#10b981')
+            }
+        ];
+
+        const DEFAULT_FEEDS = [
+            { id: 201, author: '김철수 소장', category: '긴급공지', content: '내일 오전 09:00 자재 반입 차량 진입 예정입니다. 동쪽 게이트 주변 적치물 이동 조치 바랍니다.', time: '오늘 16:30' },
+            { id: 202, author: '박민수 대리', category: '업무공유', content: '메인 서버실 광케이블 포설 완료되어 검수 단계로 전환했습니다. 현장 아카이브에 사진 첨부했습니다.', time: '오늘 14:15' },
+            { id: 203, author: '이영희 과장', category: '자재/현장', content: '3층 공조 덕트 추가 엘보 자재 15박스 현장 도착 완료했습니다.', time: '어제 11:20' }
+        ];
+
+        let tasks = [];
+        let photos = [];
+        let feeds = [];
+
+        // 앱 초기화
+        function initApp() {
+            // 오늘 날짜 표시
+            const now = new Date();
+            const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' };
+            document.getElementById('current-date').textContent = now.toLocaleDateString('ko-KR', options);
+
+            // LocalStorage 데이터 로드
+            tasks = JSON.parse(localStorage.getItem(STORAGE_KEYS.TASKS)) || DEFAULT_TASKS;
+            photos = JSON.parse(localStorage.getItem(STORAGE_KEYS.PHOTOS)) || DEFAULT_PHOTOS;
+            feeds = JSON.parse(localStorage.getItem(STORAGE_KEYS.FEEDS)) || DEFAULT_FEEDS;
+
+            setupDragAndDrop();
+            renderAll();
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+                localStorage.setItem(STORAGE_KEYS.PHOTOS, JSON.stringify(photos));
+                localStorage.setItem(STORAGE_KEYS.FEEDS, JSON.stringify(feeds));
+            } catch (e) {
+                showToast('브라우저 저장 용량이 가득 찼습니다. 오래된 사진을 삭제해 주세요.', 'error');
+            }
+        }
+
+        function resetDemoData() {
+            tasks = [...DEFAULT_TASKS];
+            photos = [...DEFAULT_PHOTOS];
+            feeds = [...DEFAULT_FEEDS];
+            saveData();
+            renderAll();
+            showToast('초기 샘플 데이터로 복원되었습니다.', 'info');
+        }
+
+        function renderAll() {
+            updateDashboardStats();
+            renderTasks();
+            renderPhotos();
+            renderFeeds();
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 2. 대시보드 요약 카드 업데이트
+        // ==========================================
+        function updateDashboardStats() {
+            const total = tasks.length;
+            const avgProgress = total === 0 ? 0 : Math.round(tasks.reduce((acc, t) => acc + Number(t.progress), 0) / total);
+            const activeCount = tasks.filter(t => t.status === '진행중' || t.status === '검수').length;
+            
+            const todayStr = getOffsetDate(0);
+            const delayedCount = tasks.filter(t => t.status !== '완료' && t.deadline <= todayStr).length;
+
+            document.getElementById('stat-avg-progress').textContent = `${avgProgress}%`;
+            document.getElementById('stat-avg-bar').style.width = `${avgProgress}%`;
+            document.getElementById('stat-active-tasks').textContent = activeCount;
+            document.getElementById('stat-total-tasks').textContent = `전체 ${total}건 중`;
+            document.getElementById('stat-delayed-tasks').textContent = delayedCount;
+            document.getElementById('stat-total-photos').textContent = photos.length;
+        }
+
+        // ==========================================
+        // 3. 공정 및 일정 관리 로직
+        // ==========================================
+        const STATUS_STYLES = {
+            '대기': 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200',
+            '진행중': 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100',
+            '검수': 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100',
+            '완료': 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+        };
+
+        const STATUS_ORDER = ['대기', '진행중', '검수', '완료'];
+
+        function renderTasks() {
+            const tbody = document.getElementById('task-list-body');
+            const filter = document.getElementById('filter-status').value;
+            const todayStr = getOffsetDate(0);
+
+            const filtered = filter === 'ALL' ? tasks : tasks.filter(t => t.status === filter);
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-sm">표시할 공정 일정이 없습니다. 새 공정을 추가해 주세요.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(task => {
+                const isOverdue = task.status !== '완료' && task.deadline < todayStr;
+                const isToday = task.status !== '완료' && task.deadline === todayStr;
+                const barColor = task.progress == 100 ? 'bg-emerald-500' : (isOverdue ? 'bg-rose-500' : 'bg-blue-600');
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition">
+                        <td class="py-3.5 px-4">
+                            <div class="font-bold text-slate-800 ${task.status === '완료' ? 'line-through text-slate-400' : ''}">${escapeHtml(task.title)}</div>
+                            ${isOverdue ? '<span class="inline-block mt-1 text-[11px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">기한 지연</span>' : ''}
+                            ${isToday ? '<span class="inline-block mt-1 text-[11px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">오늘 마감</span>' : ''}
+                        </td>
+                        <td class="py-3.5 px-3 whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md">
+                                <i data-lucide="user" class="w-3 h-3 text-slate-500"></i>
+                                ${escapeHtml(task.assignee)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-3 whitespace-nowrap text-xs font-semibold ${isOverdue ? 'text-rose-600' : 'text-slate-600'}">
+                            ${task.deadline}
+                        </td>
+                        <td class="py-3.5 px-3 whitespace-nowrap">
+                            <button onclick="cycleTaskStatus(${task.id})" title="클릭하여 상태 변경" class="text-xs font-bold px-2.5 py-1 rounded-full border transition cursor-pointer ${STATUS_STYLES[task.status]}">
+                                ${task.status}
+                            </button>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="flex items-center gap-2">
+                                <div class="flex-1 bg-slate-200 h-2 rounded-full overflow-hidden">
+                                    <div class="${barColor} h-full rounded-full transition-all duration-300" style="width: ${task.progress}%"></div>
+                                </div>
+                                <span class="text-xs font-bold text-slate-700 w-9 text-right">${task.progress}%</span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-3 whitespace-nowrap text-center">
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="openTaskModal(${task.id})" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" title="수정">
+                                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteTask(${task.id})" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="삭제">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        // 상태 배지 클릭 시 순환 변경
+        function cycleTaskStatus(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+            const nextIdx = (STATUS_ORDER.indexOf(task.status) + 1) % STATUS_ORDER.length;
+            task.status = STATUS_ORDER[nextIdx];
+            if (task.status === '완료') task.progress = 100;
+            if (task.status === '대기') task.progress = 0;
+            if (task.status === '진행중' && (task.progress === 0 || task.progress === 100)) task.progress = 50;
+            if (task.status === '검수' && task.progress < 80) task.progress = 90;
+
+            saveData();
+            renderAll();
+            showToast(`'${task.title}' 상태가 [${task.status}](으)로 변경되었습니다.`);
+        }
+
+        function openTaskModal(id = null) {
+            const modal = document.getElementById('task-modal');
+            const form = document.getElementById('task-form');
+            form.reset();
+
+            if (id) {
+                const task = tasks.find(t => t.id === id);
+                document.getElementById('modal-title').textContent = '공정 일정 수정';
+                document.getElementById('task-id').value = task.id;
+                document.getElementById('task-title').value = task.title;
+                document.getElementById('task-assignee').value = task.assignee;
+                document.getElementById('task-deadline').value = task.deadline;
+                document.getElementById('task-status').value = task.status;
+                document.getElementById('task-progress').value = task.progress;
+                document.getElementById('progress-val-label').textContent = task.progress;
+            } else {
+                document.getElementById('modal-title').textContent = '새 공정 일정 등록';
+                document.getElementById('task-id').value = '';
+                document.getElementById('task-deadline').value = getOffsetDate(3);
+                document.getElementById('task-progress').value = 0;
+                document.getElementById('progress-val-label').textContent = 0;
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeTaskModal() {
+            const modal = document.getElementById('task-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function syncProgressWithStatus() {
+            const status = document.getElementById('task-status').value;
+            const progInput = document.getElementById('task-progress');
+            if (status === '완료') progInput.value = 100;
+            else if (status === '대기') progInput.value = 0;
+            document.getElementById('progress-val-label').textContent = progInput.value;
+        }
+
+        function saveTask(e) {
+            e.preventDefault();
+            const id = document.getElementById('task-id').value;
+            const title = document.getElementById('task-title').value.trim();
+            const assignee = document.getElementById('task-assignee').value.trim();
+            const deadline = document.getElementById('task-deadline').value;
+            const status = document.getElementById('task-status').value;
+            const progress = Number(document.getElementById('task-progress').value);
+
+            if (id) {
+                const idx = tasks.findIndex(t => t.id == id);
+                if (idx > -1) {
+                    tasks[idx] = { ...tasks[idx], title, assignee, deadline, status, progress };
+                    showToast('공정 정보가 수정되었습니다.');
+                }
+            } else {
+                tasks.unshift({
+                    id: Date.now(),
+                    title,
+                    assignee,
+                    deadline,
+                    status,
+                    progress
+                });
+                showToast('새 공정이 등록되었습니다.');
+            }
+
+            saveData();
+            closeTaskModal();
+            renderAll();
+        }
+
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveData();
+            renderAll();
+            showToast('공정 항목이 삭제되었습니다.', 'info');
+        }
+
+        // ==========================================
+        // 4. 현장 사진 업로드, 미리보기 & 다운로드
+        // ==========================================
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone');
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.add('drag-active'), false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.remove('drag-active'), false);
+            });
+
+            dropZone.addEventListener('drop', e => {
+                const files = e.dataTransfer.files;
+                processImageFiles(files);
+            }, false);
+        }
+
+        function handleFileSelect(e) {
+            const files = e.target.files;
+            processImageFiles(files);
+            e.target.value = ''; // 동일 파일 재업로드 허용
+        }
+
+        // 이미지 리사이징 후 Base64 변환 (LocalStorage 용량 확보 및 빠른 로딩)
+        function processImageFiles(files) {
+            if (!files || files.length === 0) return;
+            const memoInput = document.getElementById('photo-memo-input');
+            const customMemo = memoInput.value.trim();
+
+            let processedCount = 0;
+
+            Array.from(files).forEach(file => {
+                if (!file.type.startsWith('image/')) {
+                    showToast(`'${file.name}'은(는) 이미지 파일이 아닙니다.`, 'error');
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const img = new Image();
+                    img.onload = function() {
+                        // 최대 너비 1200px로 최적화 리사이징
+                        const canvas = document.createElement('canvas');
+                        const MAX_WIDTH = 1200;
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > MAX_WIDTH) {
+                            height = Math.round((height * MAX_WIDTH) / width);
+                            width = MAX_WIDTH;
+                        }
+
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                        const now = new Date();
+                        const timeStr = `${getOffsetDate(0)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+                        photos.unshift({
+                            id: Date.now() + Math.random(),
+                            name: file.name,
+                            memo: customMemo || file.name.replace(/\.[^/.]+$/, ""),
+                            date: timeStr,
+                            dataUrl: compressedDataUrl
+                        });
+
+                        processedCount++;
+                        if (processedCount === files.length) {
+                            memoInput.value = '';
+                            saveData();
+                            renderAll();
+                            showToast(`${processedCount}장의 현장 사진이 업로드되었습니다.`);
+                        }
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderPhotos() {
+            const grid = document.getElementById('photo-gallery-grid');
+            if (photos.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-8 text-center text-slate-400 text-sm">등록된 현장 사진이 없습니다. 위 영역에 사진을 드래그하여 추가하세요.</div>`;
+                return;
+            }
+
+            grid.innerHTML = photos.map(photo => `
+                <div class="group bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs hover:shadow-md transition flex flex-col">
+                    <div class="relative aspect-video bg-slate-900 overflow-hidden cursor-pointer" onclick="openPhotoModal(${photo.id})">
+                        <img src="${photo.dataUrl}" alt="${escapeHtml(photo.memo)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                        <div class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 transition flex items-center justify-center opacity-0 group-hover:opacity-100">
+                            <span class="bg-white/95 text-slate-900 text-xs font-bold px-3 py-1.5 rounded-full shadow flex items-center gap-1">
+                                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> 크게 보기
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-3 flex-1 flex flex-col justify-between space-y-2">
+                        <div>
+                            <p class="text-xs font-bold text-slate-800 line-clamp-1" title="${escapeHtml(photo.memo)}">${escapeHtml(photo.memo)}</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">${photo.date}</p>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                            <button onclick="downloadPhoto(${photo.id})" class="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 rounded-lg transition flex items-center gap-1">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                <span>다운로드</span>
+                            </button>
+                            <button onclick="deletePhoto(${photo.id})" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="사진 삭제">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // 사진 즉시 다운로드 트리거
+        function downloadPhoto(id) {
+            const photo = photos.find(p => p.id === id);
+            if (!photo) return;
+            const link = document.createElement('a');
+            link.href = photo.dataUrl;
+            link.download = photo.name || `현장사진_${photo.id}.jpg`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast(`'${link.download}' 다운로드를 시작합니다.`);
+        }
+
+        function deletePhoto(id) {
+            photos = photos.filter(p => p.id !== id);
+            saveData();
+            renderAll();
+            showToast('사진이 삭제되었습니다.', 'info');
+        }
+
+        function openPhotoModal(id) {
+            const photo = photos.find(p => p.id === id);
+            if (!photo) return;
+            document.getElementById('modal-photo-title').textContent = photo.name;
+            document.getElementById('modal-photo-img').src = photo.dataUrl;
+            document.getElementById('modal-photo-memo').textContent = photo.memo;
+            document.getElementById('modal-photo-date').textContent = `업로드 일시: ${photo.date}`;
+            
+            const dlBtn = document.getElementById('modal-photo-download-btn');
+            dlBtn.onclick = () => downloadPhoto(photo.id);
+
+            const modal = document.getElementById('photo-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePhotoModal() {
+            const modal = document.getElementById('photo-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ==========================================
+        // 5. 실시간 업무 공유 피드 로직
+        // ==========================================
+        const CATEGORY_BADGES = {
+            '업무공유': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+            '긴급공지': 'bg-rose-50 text-rose-700 border-rose-200',
+            '자재/현장': 'bg-amber-50 text-amber-700 border-amber-200'
+        };
+
+        function addFeedPost(e) {
+            e.preventDefault();
+            const author = document.getElementById('feed-author').value.trim();
+            const category = document.getElementById('feed-category').value;
+            const content = document.getElementById('feed-content').value.trim();
+
+            if (!author || !content) return;
+
+            const now = new Date();
+            const timeStr = `오늘 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            feeds.unshift({
+                id: Date.now(),
+                author,
+                category,
+                content,
+                time: timeStr
+            });
+
+            document.getElementById('feed-content').value = '';
+            saveData();
+            renderFeeds();
+            showToast('공유 피드에 새 글이 등록되었습니다.');
+        }
+
+        function deleteFeedPost(id) {
+            feeds = feeds.filter(f => f.id !== id);
+            saveData();
+            renderFeeds();
+        }
+
+        function renderFeeds() {
+            const list = document.getElementById('feed-list');
+            if (feeds.length === 0) {
+                list.innerHTML = `<div class="py-10 text-center text-slate-400 text-xs">등록된 업무 공유 내역이 없습니다.</div>`;
+                return;
+            }
+
+            list.innerHTML = feeds.map(feed => `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 relative group">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded border ${CATEGORY_BADGES[feed.category] || 'bg-slate-100 text-slate-700'}">
+                                ${feed.category}
+                            </span>
+                            <span class="text-xs font-bold text-slate-800">${escapeHtml(feed.author)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] text-slate-400">${feed.time}</span>
+                            <button onclick="deleteFeedPost(${feed.id})" class="text-slate-300 hover:text-rose-500 transition" title="삭제">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(feed.content)}</p>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 6. 유틸리티 (XSS 방지 & 토스트 메시지)
+        // ==========================================
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600' : (type === 'info' ? 'bg-slate-800' : 'bg-blue-600');
+            
+            toast.className = `${bgClass} text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+            
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2800);
+        }
+
+        // 페이지 로드 시 실행
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
